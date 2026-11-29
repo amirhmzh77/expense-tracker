@@ -508,6 +508,7 @@
   <div class="s-sec">
     <div class="s-head">App</div>
     <div class="s-row" style="cursor:default"><span class="s-lbl">AHH Expense Tracker</span><span class="s-val">v2.0</span></div>
+    <div class="s-row" onclick="forceUpdate()" style="color:var(--green)"><span class="s-lbl">🔄 Check for Updates</span><span class="chev">›</span></div>
     <p style="font-size:11px;color:var(--muted);text-align:center;padding:12px 0">
       Safari → Share → Add to Home Screen to install
     </p>
@@ -866,11 +867,15 @@ function renderUpcoming() {
     const d = new Date(today); d.setDate(d.getDate() + i);
     keys.push(dKey(d));
   }
-  const payments = load().filter(e =>
-    e.plan === true && e.type === 'out' &&
-    (e.category === 'loan' || e.category === 'bill') &&
-    keys.includes(e.date)
-  ).sort((a, b) => a.date.localeCompare(b.date));
+  const seen = new Set();
+  const payments = load().filter(e => {
+    if (!e.plan || e.type !== 'out') return false;
+    if (e.category !== 'loan' && e.category !== 'bill') return false;
+    if (!keys.includes(e.date)) return false;
+    const key = e.id || (e.date + e.category + e.amount);
+    if (seen.has(key)) return false;
+    seen.add(key); return true;
+  }).sort((a, b) => a.date.localeCompare(b.date));
 
   const wrap = document.getElementById('upcoming-payments');
   if (!payments.length) { wrap.style.display = 'none'; return; }
@@ -1558,11 +1563,24 @@ function importPasted() {
   });
 });
 
+// ─── Force update ────────────────────────────────────────────────
+async function forceUpdate() {
+  if (confirm('Clear cache and reload for latest version?')) {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      for (const r of regs) await r.unregister();
+    }
+    const keys = await caches.keys();
+    for (const k of keys) await caches.delete(k);
+    window.location.reload(true);
+  }
+}
+
 // ─── Service worker ──────────────────────────────────────────────
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 // ─── Boot ────────────────────────────────────────────────────────
-renderDay();
+renderDay(); // goTab('daily') also calls renderDay — guard upcoming to run once per cycle
 </script>
 </body>
 </html>
