@@ -506,6 +506,12 @@
     </div>
   </div>
   <div class="s-sec">
+    <div class="s-head">Categories</div>
+    <div id="custom-cats-list"></div>
+    <div class="s-row" onclick="addCatFromSettings('out')" style="color:var(--green);cursor:pointer"><span class="s-lbl">＋ Add Expense Category</span><span class="chev">›</span></div>
+    <div class="s-row" onclick="addCatFromSettings('in')"  style="color:var(--green);cursor:pointer"><span class="s-lbl">＋ Add Income Category</span><span class="chev">›</span></div>
+  </div>
+  <div class="s-sec">
     <div class="s-head">App</div>
     <div class="s-row" style="cursor:default"><span class="s-lbl">AHH Expense Tracker</span><span class="s-val">v2.0</span></div>
     <div class="s-row" onclick="forceUpdate()" style="color:var(--green)"><span class="s-lbl">🔄 Check for Updates</span><span class="chev">›</span></div>
@@ -688,7 +694,7 @@ const TAX_RELIEFS = [
 ];
 
 // ─── Categories ──────────────────────────────────────────────────
-const CATS_OUT = [
+const CATS_OUT_DEF = [
   { id:'food',       label:'Food',      emoji:'🍔', color:'#e67e22' },
   { id:'loan',       label:'Loan',      emoji:'🏦', color:'#2980b9' },
   { id:'bill',       label:'Bill',      emoji:'📄', color:'#8e44ad' },
@@ -703,7 +709,7 @@ const CATS_OUT = [
   { id:'saving',     label:'Saving',    emoji:'🏧', color:'#2ecc71' },
   { id:'other',      label:'Other',     emoji:'📦', color:'#95a5a6' },
 ];
-const CATS_IN = [
+const CATS_IN_DEF = [
   { id:'gaji',       label:'Gaji',      emoji:'💼', color:'#1a6e3c' },
   { id:'dividen',    label:'Dividen',   emoji:'📈', color:'#2980b9' },
   { id:'sawit',      label:'Sawit',     emoji:'🌴', color:'#27ae60' },
@@ -711,6 +717,22 @@ const CATS_IN = [
   { id:'side',       label:'Side',      emoji:'💡', color:'#e67e22' },
   { id:'other_in',   label:'Other',     emoji:'💵', color:'#7f8c8d' },
 ];
+const CAT_COLORS = ['#e67e22','#2980b9','#8e44ad','#16a085','#d35400','#e74c3c','#2c3e50','#7f8c8d','#27ae60','#c9a84c','#0e7490','#1a6e3c'];
+function _loadCCats(type) { try { return JSON.parse(localStorage.getItem('ahh_ccats_'+type)||'[]'); } catch(e) { return []; } }
+function _saveCCats(type,arr) { try { localStorage.setItem('ahh_ccats_'+type, JSON.stringify(arr)); } catch(e) {} }
+function getCatsOut() { return [...CATS_OUT_DEF, ..._loadCCats('out')]; }
+function getCatsIn()  { return [...CATS_IN_DEF,  ..._loadCCats('in')]; }
+function addCustomCat(type, emoji, label) {
+  const id = 'c_' + Date.now();
+  const color = CAT_COLORS[_loadCCats(type).length % CAT_COLORS.length];
+  const arr = _loadCCats(type);
+  arr.push({ id, label, emoji, color, custom: true });
+  _saveCCats(type, arr);
+  return id;
+}
+function deleteCustomCat(type, id) {
+  _saveCCats(type, _loadCCats(type).filter(c => c.id !== id));
+}
 
 // ─── Storage ─────────────────────────────────────────────────────
 const load   = () => JSON.parse(localStorage.getItem('ahh_xp') || '[]');
@@ -724,8 +746,8 @@ const dKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-
 const mKey = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
 const uid  = () => Date.now().toString(36) + Math.random().toString(36).slice(2,5);
 const cat  = (id, type) => {
-  const list = type === 'in' ? CATS_IN : CATS_OUT;
-  return list.find(c => c.id === id) || (type === 'in' ? CATS_IN[CATS_IN.length-1] : CATS_OUT[CATS_OUT.length-1]);
+  const list = type === 'in' ? getCatsIn() : getCatsOut();
+  return list.find(c => c.id === id) || (type === 'in' ? getCatsIn().at(-1) : getCatsOut().at(-1));
 };
 
 // ─── State ───────────────────────────────────────────────────────
@@ -761,6 +783,19 @@ function goTab(t) {
 }
 
 // ─── Scan Transaction (Claude Vision) ────────────────────────────
+function addCatFromSettings(type) {
+  const emoji = prompt('Emoji (e.g. 🎮):');
+  if (!emoji || !emoji.trim()) return;
+  const label = prompt('Category name:');
+  if (!label || !label.trim()) return;
+  addCustomCat(type, emoji.trim(), label.trim());
+  renderSettings();
+}
+function delCatFromSettings(type, id) {
+  if (!confirm('Delete this category?')) return;
+  deleteCustomCat(type, id);
+  renderSettings();
+}
 function saveClaudeKey() {
   const k = document.getElementById('claude-key-input').value.trim();
   if (!k) { alert('Paste your API key first.'); return; }
@@ -996,7 +1031,7 @@ function renderBudget() {
   h += `<th class="tot-col">Total</th></tr></thead><tbody>`;
 
   h += `<tr class="sec-hdr"><td class="s-col">MONEY IN</td>${emptyTds}<td></td></tr>`;
-  CATS_IN.forEach(c => {
+  getCatsIn().forEach(c => {
     const r = grid['in_'+c.id]||{};
     const t = Object.values(r).reduce((s,v)=>s+v,0);
     h += `<tr class="in-row"><td class="s-col">${c.emoji} ${c.label}</td>`;
@@ -1008,7 +1043,7 @@ function renderBudget() {
   h += `<td class="tot-col">${fc(totalIn)}</td></tr>`;
 
   h += `<tr class="sec-hdr"><td class="s-col">MONEY OUT</td>${emptyTds}<td></td></tr>`;
-  CATS_OUT.forEach(c => {
+  getCatsOut().forEach(c => {
     const r = grid['out_'+c.id]||{};
     const t = Object.values(r).reduce((s,v)=>s+v,0);
     h += `<tr class="out-row"><td class="s-col">${c.emoji} ${c.label}</td>`;
@@ -1033,7 +1068,7 @@ function editBudgetCell(type, catId, day) {
   cellMeta = { type, catId, day, dateStr };
   const existing = load().filter(e => e.plan===true && e.date===dateStr && e.type===type && e.category===catId);
   const cur = existing.reduce((s,e)=>s+e.amount,0);
-  const catList = type==='in' ? CATS_IN : CATS_OUT;
+  const catList = type==='in' ? getCatsIn() : getCatsOut();
   const catObj = catList.find(c=>c.id===catId);
   const dateLabel = new Date(yr,mo,day).toLocaleDateString('en-MY',{weekday:'short',day:'numeric',month:'short'});
   document.getElementById('cell-title').textContent = `${catObj?.emoji||''} ${catObj?.label||catId}`;
@@ -1049,7 +1084,7 @@ function saveCellBudget() {
   if (!cellMeta) return;
   if (!amt || amt <= 0) { deleteCellBudget(); return; }
   const data = load().filter(e => !(e.plan===true && e.date===cellMeta.dateStr && e.type===cellMeta.type && e.category===cellMeta.catId));
-  const catList = cellMeta.type==='in' ? CATS_IN : CATS_OUT;
+  const catList = cellMeta.type==='in' ? getCatsIn() : getCatsOut();
   const catObj = catList.find(c=>c.id===cellMeta.catId);
   data.push({ id:uid(), type:cellMeta.type, category:cellMeta.catId, amount:amt,
     description:catObj?.label||cellMeta.catId, date:cellMeta.dateStr,
@@ -1110,7 +1145,7 @@ function renderActual() {
   h += `<th class="tot-col">Act/Bgt</th></tr></thead><tbody>`;
 
   h += `<tr class="sec-hdr"><td class="s-col">MONEY IN</td>${emptyTds}<td></td></tr>`;
-  CATS_IN.forEach(c => {
+  getCatsIn().forEach(c => {
     const r=grid['in_'+c.id]||{}, br=bgtGrid['in_'+c.id]||{};
     const t=Object.values(r).reduce((s,v)=>s+v,0), bt=Object.values(br).reduce((s,v)=>s+v,0);
     h+=`<tr class="in-row"><td class="s-col">${c.emoji} ${c.label}</td>`;
@@ -1122,7 +1157,7 @@ function renderActual() {
   h+=`<td class="tot-col">${fc(totalIn)}${bgtIn?`<br><span style="font-size:9px;color:#aaa;font-weight:400">${fc(bgtIn)}</span>`:''}</td></tr>`;
 
   h+=`<tr class="sec-hdr"><td class="s-col">MONEY OUT</td>${emptyTds}<td></td></tr>`;
-  CATS_OUT.forEach(c => {
+  getCatsOut().forEach(c => {
     const r=grid['out_'+c.id]||{}, br=bgtGrid['out_'+c.id]||{};
     const t=Object.values(r).reduce((s,v)=>s+v,0), bt=Object.values(br).reduce((s,v)=>s+v,0);
     const over = bt && t > bt;
@@ -1159,6 +1194,20 @@ function renderSettings() {
   document.getElementById('bdg-disp').textContent = b ? fmt(b) : 'Not set';
   const keyInp = document.getElementById('claude-key-input');
   if (keyInp) keyInp.placeholder = _getClaudeKey() ? '••••••••••• (saved)' : 'sk-ant-…';
+  // Custom categories list
+  const ccEl = document.getElementById('custom-cats-list');
+  if (ccEl) {
+    const all = [
+      ..._loadCCats('out').map(c => ({...c, _type:'out'})),
+      ..._loadCCats('in').map(c =>  ({...c, _type:'in'}))
+    ];
+    ccEl.innerHTML = all.length === 0 ? '' : all.map(c =>
+      `<div class="s-row" style="justify-content:space-between">
+        <span>${c.emoji} ${c.label} <span style="font-size:10px;color:var(--muted)">${c._type==='in'?'Income':'Expense'}</span></span>
+        <button onclick="delCatFromSettings('${c._type}','${c.id}')" style="border:none;background:none;color:#c0392b;font-size:18px;cursor:pointer;padding:0 4px">🗑</button>
+      </div>`
+    ).join('');
+  }
   const yr = new Date().getFullYear();
   const taxEntries = load().filter(e => !e.plan && e.taxDeductible && e.date.startsWith(yr+''));
   const taxTotal = taxEntries.reduce((s,e) => s+e.amount, 0);
@@ -1216,10 +1265,11 @@ function eRow(e) {
   </div>`;
 }
 
-let _catPickId = null;
+let _catPickId = null, _catPickType = 'out';
 function quickPickCat(id, type) {
   _catPickId = id;
-  const list = type === 'in' ? CATS_IN : CATS_OUT;
+  _catPickType = type;
+  const list = type === 'in' ? getCatsIn() : getCatsOut();
   const cur  = (load().find(x => x.id === id) || {}).category;
   document.getElementById('cat-pick-grid').innerHTML = list.map(c =>
     `<button onclick="applyCatPick('${c.id}')"
@@ -1227,7 +1277,7 @@ function quickPickCat(id, type) {
       <span style="font-size:22px">${c.emoji}</span>
       <span style="font-size:10px;font-weight:600;color:var(--text)">${c.label}</span>
     </button>`
-  ).join('');
+  ).join('') + `<button onclick="openAddCatInline()" style="display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px;border-radius:12px;border:2px dashed var(--border);background:var(--light);cursor:pointer;font-family:inherit;color:var(--muted)"><span style="font-size:22px">＋</span><span style="font-size:10px;font-weight:600">New</span></button>`;
   const ov = document.getElementById('cat-pick-ov');
   ov.style.display = 'flex';
 }
@@ -1242,6 +1292,30 @@ function applyCatPick(catId) {
 function closeCatPick() {
   document.getElementById('cat-pick-ov').style.display = 'none';
   _catPickId = null;
+}
+
+// ─── Add custom category (from inline picker "＋ New") ────────────
+function openAddCatInline() {
+  const type = _catPickType;
+  const emoji = prompt('Emoji for new category (e.g. 🎮):');
+  if (!emoji || !emoji.trim()) return;
+  const label = prompt('Category name:');
+  if (!label || !label.trim()) return;
+  addCustomCat(type, emoji.trim(), label.trim());
+  // Re-open picker with new list
+  quickPickCat(_catPickId, type);
+}
+
+// ─── Add custom category (from add/edit form "＋ New" button) ─────
+function openAddCatSheet() {
+  const type = eType;
+  const emoji = prompt('Emoji for new category (e.g. 🎮):');
+  if (!emoji || !emoji.trim()) return;
+  const label = prompt('Category name:');
+  if (!label || !label.trim()) return;
+  const id = addCustomCat(type, emoji.trim(), label.trim());
+  selCat = id;
+  buildCatGrid();
 }
 
 function quickEditDesc(id, el) {
@@ -1341,11 +1415,14 @@ function viewReceipt() {
 function closeLightbox() { document.getElementById('rcpt-lb').classList.remove('open'); }
 
 function buildCatGrid() {
-  const list = eType === 'in' ? CATS_IN : CATS_OUT;
+  const list = eType === 'in' ? getCatsIn() : getCatsOut();
   document.getElementById('cat-grid').innerHTML = list.map(c =>
     `<button class="cat-btn ${c.id===selCat?(eType==='in'?'sel-inc':'sel'):''}" onclick="pickCat('${c.id}')">
       <span class="e">${c.emoji}</span>${c.label}
-    </button>`).join('');
+    </button>`).join('') +
+    `<button class="cat-btn" onclick="openAddCatSheet()" style="color:var(--muted);border-style:dashed">
+      <span class="e">＋</span>New
+    </button>`;
 }
 function pickCat(id) { selCat = id; buildCatGrid(); }
 
