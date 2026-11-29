@@ -99,6 +99,7 @@
     }
     .einfo { flex: 1; min-width: 0; }
     .edesc { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .edesc-input { font-size: 14px; font-weight: 500; border: none; border-bottom: 2px solid var(--green); background: transparent; color: var(--text); font-family: inherit; width: 100%; outline: none; padding: 0; }
     .ecat  { font-size: 11px; color: var(--muted); margin-top: 2px; }
     .eamt  { font-size: 15px; font-weight: 600; color: #c0392b; }
     .eamt.income { color: var(--green); }
@@ -493,6 +494,18 @@
     <div class="s-row" onclick="confirmClear()"><span class="s-lbl" style="color:#c0392b">Clear All Data</span><span class="chev">›</span></div>
   </div>
   <div class="s-sec">
+    <div class="s-head">AI Scan</div>
+    <div class="s-row" style="flex-direction:column;align-items:flex-start;gap:6px;cursor:default">
+      <span class="s-lbl">Claude API Key</span>
+      <div style="display:flex;width:100%;gap:6px">
+        <input id="claude-key-input" type="password" placeholder="sk-ant-…" autocomplete="off"
+          style="flex:1;padding:8px 10px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;font-family:inherit;background:var(--light);color:var(--text);min-width:0">
+        <button onclick="saveClaudeKey()" style="padding:8px 12px;border-radius:8px;border:none;background:var(--green);color:#fff;font-size:12px;font-weight:600;font-family:inherit;cursor:pointer">Save</button>
+      </div>
+      <span style="font-size:10px;color:var(--muted)">Used only for 📸 Scan Transaction (sent to api.anthropic.com)</span>
+    </div>
+  </div>
+  <div class="s-sec">
     <div class="s-head">App</div>
     <div class="s-row" style="cursor:default"><span class="s-lbl">AHH Expense Tracker</span><span class="s-val">v2.0</span></div>
     <p style="font-size:11px;color:var(--muted);text-align:center;padding:12px 0">
@@ -737,8 +750,27 @@ function goTab(t) {
   if (t === 'settings') renderSettings();
 }
 
-// ─── Scan Transaction ────────────────────────────────────────────
-function triggerScan() { document.getElementById('scan-input').click(); }
+// ─── Scan Transaction (Claude Vision) ────────────────────────────
+function saveClaudeKey() {
+  const k = document.getElementById('claude-key-input').value.trim();
+  if (!k) { alert('Paste your API key first.'); return; }
+  try { localStorage.setItem('ahh_claude_key', k); } catch(e) {}
+  document.getElementById('claude-key-input').value = '';
+  alert('API key saved ✓');
+}
+
+function _getClaudeKey() {
+  try { return localStorage.getItem('ahh_claude_key') || ''; } catch(e) { return ''; }
+}
+
+function triggerScan() {
+  if (!_getClaudeKey()) {
+    alert('Add your Claude API key in Settings → AI Scan first.');
+    goTab('settings');
+    return;
+  }
+  document.getElementById('scan-input').click();
+}
 
 async function handleScan(input) {
   const file = input.files[0]; if (!file) return;
@@ -747,94 +779,74 @@ async function handleScan(input) {
   const status = document.getElementById('scan-status');
   const bar    = document.getElementById('scan-bar');
   ov.style.display = 'flex';
-  status.textContent = 'Loading OCR engine…'; bar.style.width = '8%';
+  status.textContent = 'Reading screenshot…'; bar.style.width = '20%';
+
   try {
-    if (!window.Tesseract) {
-      await new Promise((res, rej) => {
-        const s = document.createElement('script');
-        s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-        s.onload = res; s.onerror = rej;
-        document.head.appendChild(s);
-      });
-    }
-    status.textContent = 'Scanning image…'; bar.style.width = '25%';
-    const result = await Tesseract.recognize(file, 'eng', {
-      logger: m => {
-        if (m.status === 'recognizing text')
-          bar.style.width = (25 + m.progress * 55) + '%';
-      }
+    // Convert image to base64
+    const b64 = await new Promise((res, rej) => {
+      const reader = new FileReader();
+      reader.onload = e => res(e.target.result.split(',')[1]);
+      reader.onerror = rej;
+      reader.readAsDataURL(file);
     });
-    bar.style.width = '90%'; status.textContent = 'Parsing…';
-    const parsed = _parseTxnText(result.data.text);
+    const mime = file.type || 'image/jpeg';
+
+    bar.style.width = '45%'; status.textContent = 'Asking Claude…';
+
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'x-api-key': _getClaudeKey(),
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: 'claude-haiku-5-5',
+        max_tokens: 256,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: mime, data: b64 } },
+            { type: 'text', text: 'This is a Malaysian bank/e-wallet transaction screenshot OR a physical/digital receipt. Extract the transaction details and return ONLY a JSON object: {"amount": number_or_null, "date": "YYYY-MM-DD_or_null", "desc": "merchant_or_store_name_or_null", "type": "out_or_in", "cat": "food|transport|shopping|bill|health|loan|misc"}. Rules: type=out for purchases/payments, type=in for refunds/income. For cat: food=restaurants/groceries, transport=grab/fuel/toll/parking, shopping=retail/online, bill=utilities/telco, health=pharmacy/clinic. No explanation, JSON only.' }
+          ]
+        }]
+      })
+    });
+
+    bar.style.width = '80%'; status.textContent = 'Parsing…';
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.error?.message || `API error ${resp.status}`);
+    }
+
+    const data = await resp.json();
+    const raw  = data.content?.[0]?.text || '{}';
+    const parsed = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || '{}');
+
     bar.style.width = '100%';
-    await new Promise(r => setTimeout(r, 300));
+    await new Promise(r => setTimeout(r, 250));
     ov.style.display = 'none';
 
+    // Pre-fill form
     openAdd();
-    if (parsed.amount !== null) document.getElementById('i-amt').value = parsed.amount;
-    if (parsed.date)            document.getElementById('i-date').value = parsed.date;
-    if (parsed.desc)            document.getElementById('i-desc').value = parsed.desc;
-    if (parsed.cat)             { selCat = parsed.cat; setType('out'); }
+    if (parsed.amount != null) document.getElementById('i-amt').value  = parsed.amount;
+    if (parsed.date)           document.getElementById('i-date').value = parsed.date;
+    if (parsed.desc)           document.getElementById('i-desc').value = parsed.desc;
+    const txnType = parsed.type === 'in' ? 'in' : 'out';
+    if (parsed.cat && parsed.cat !== 'misc') selCat = parsed.cat;
+    setType(txnType);
 
     // Attach screenshot as receipt
-    const reader = new FileReader();
-    reader.onload = ev => { rcptData = ev.target.result; _showRcptPreview(rcptData); };
-    reader.readAsDataURL(file);
+    const imgReader = new FileReader();
+    imgReader.onload = ev => { rcptData = ev.target.result; _showRcptPreview(rcptData); };
+    imgReader.readAsDataURL(file);
+
   } catch(e) {
     ov.style.display = 'none';
-    alert('Could not read screenshot. Try a clearer image.');
+    alert('Scan failed: ' + (e.message || 'Unknown error') + '\n\nCheck your API key in Settings.');
   }
-}
-
-function _parseTxnText(text) {
-  // ── Amount ──
-  let amount = null;
-  const amtM = text.match(/RM\s*([0-9,]+\.?\d{0,2})/i);
-  if (amtM) { amount = parseFloat(amtM[1].replace(/,/g,'')); if (isNaN(amount)) amount = null; }
-  if (amount === null) {
-    const bare = text.match(/\b([0-9,]+\.\d{2})\b/);
-    if (bare) { amount = parseFloat(bare[1].replace(/,/g,'')); if (isNaN(amount)) amount = null; }
-  }
-
-  // ── Date ──
-  let date = null;
-  const MON = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
-  const dp = [
-    [/(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\s+(\d{4})/i, (m)=>[parseInt(m[3]),MON[m[2].slice(0,3).toLowerCase()],parseInt(m[1])]],
-    [/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/, (m)=>[parseInt(m[1]),parseInt(m[2]),parseInt(m[3])]],
-    [/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/, (m)=>[parseInt(m[3]),parseInt(m[2]),parseInt(m[1])]],
-  ];
-  for (const [p,fn] of dp) {
-    const m = text.match(p);
-    if (m) { const [y,mo,d]=fn(m); date=`${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`; break; }
-  }
-
-  // ── Description ──
-  let desc = null;
-  const kws = ['payment to ','transfer to ','to ','from ','merchant ','payee ','at ','kepada '];
-  for (const kw of kws) {
-    const idx = text.toLowerCase().indexOf(kw);
-    if (idx !== -1) {
-      const after = text.slice(idx + kw.length).split('\n')[0].trim().replace(/\s+/g,' ');
-      if (after.length > 2 && after.length < 60) { desc = after; break; }
-    }
-  }
-  if (!desc) {
-    const lines = text.split('\n').map(l=>l.trim()).filter(l=>l.length>3&&l.length<55&&!/^RM/i.test(l)&&!/^\d+\.\d{2}/.test(l)&&!/^\d{1,2}[\/\-]\d{1,2}/.test(l));
-    if (lines.length) desc = lines[0];
-  }
-
-  // ── Category guess ──
-  const lo = text.toLowerCase();
-  let cat = 'misc';
-  if (/grab.?food|mcd|kfc|pizza|restaurant|cafe|kedai|makan|burger|nasi|roti/.test(lo)) cat = 'food';
-  else if (/shell|petronas|petron|caltex|ron95|fuel|petrol/.test(lo)) cat = 'transport';
-  else if (/shopee|lazada|zalora|mydin|giant|tesco|aeon|supermarket|store/.test(lo)) cat = 'shopping';
-  else if (/celcom|digi|maxis|unifi|streamyx|telco|mobile/.test(lo)) cat = 'bill';
-  else if (/clinic|hospital|pharmacy|farmasi|guardian|watson|ubat/.test(lo)) cat = 'health';
-  else if (/grab|e-hailing|lrt|mrt|rapidkl|bus|train|toll/.test(lo)) cat = 'transport';
-
-  return { amount, date, desc, cat };
 }
 
 // ─── Upcoming Payments (Loan & Bill plan entries, next 10 days) ───
@@ -1131,6 +1143,8 @@ function renderActual() {
 function renderSettings() {
   const b = getB();
   document.getElementById('bdg-disp').textContent = b ? fmt(b) : 'Not set';
+  const keyInp = document.getElementById('claude-key-input');
+  if (keyInp) keyInp.placeholder = _getClaudeKey() ? '••••••••••• (saved)' : 'sk-ant-…';
   const yr = new Date().getFullYear();
   const taxEntries = load().filter(e => !e.plan && e.taxDeductible && e.date.startsWith(yr+''));
   const taxTotal = taxEntries.reduce((s,e) => s+e.amount, 0);
@@ -1181,11 +1195,31 @@ function eRow(e) {
   return `<div class="expense-item" onclick="openEdit('${e.id}')">
     <div class="eicon" style="background:${c.color}22">${c.emoji}</div>
     <div class="einfo">
-      <div class="edesc">${e.description || c.label}${taxBadge}${rcptDot}</div>
+      <div class="edesc" onclick="event.stopPropagation();quickEditDesc('${e.id}',this)">${e.description || c.label}${taxBadge}${rcptDot}</div>
       <div class="ecat">${c.label}${isIn?' · Income':''}</div>
     </div>
     <div class="eamt${isIn?' income':''}">${isIn?'+':'-'}${fmt(e.amount)}</div>
   </div>`;
+}
+
+function quickEditDesc(id, el) {
+  const entry = load().find(x => x.id === id); if (!entry) return;
+  const cur = entry.description || '';
+  const inp = document.createElement('input');
+  inp.className = 'edesc-input';
+  inp.value = cur;
+  el.innerHTML = '';
+  el.appendChild(inp);
+  inp.focus(); inp.select();
+  const save = () => {
+    const val = inp.value.trim();
+    const data = load().map(x => x.id === id ? {...x, description: val} : x);
+    store(data);
+    if (tab === 'daily')  renderDay();
+    if (tab === 'actual') renderActual();
+  };
+  inp.addEventListener('blur', save);
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
 }
 
 // ─── Type toggle ─────────────────────────────────────────────────
