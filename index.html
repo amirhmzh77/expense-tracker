@@ -564,6 +564,15 @@
   </div>
   <div style="color:rgba(255,255,255,.55);font-size:12px">This may take a few seconds</div>
 </div>
+
+<!-- Quick category picker -->
+<div id="cat-pick-ov" onclick="closeCatPick()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:400;align-items:flex-end">
+  <div onclick="event.stopPropagation()" style="background:var(--card);border-radius:20px 20px 0 0;padding:16px;width:100%;max-height:60vh;overflow-y:auto;box-sizing:border-box">
+    <div style="font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px">Change Category</div>
+    <div id="cat-pick-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+    <button onclick="closeCatPick()" style="margin-top:14px;width:100%;padding:11px;border-radius:12px;border:none;background:var(--light);color:var(--muted);font-size:14px;font-weight:600;font-family:inherit;cursor:pointer">Cancel</button>
+  </div>
+</div>
 <button class="fab" id="fab" onclick="openAdd()">+</button>
 
 <div class="bottom-nav">
@@ -1196,10 +1205,38 @@ function eRow(e) {
     <div class="eicon" style="background:${c.color}22">${c.emoji}</div>
     <div class="einfo">
       <div class="edesc" onclick="event.stopPropagation();quickEditDesc('${e.id}',this)">${e.description || c.label}${taxBadge}${rcptDot}</div>
-      <div class="ecat">${c.label}${isIn?' · Income':''}</div>
+      <div class="ecat" onclick="event.stopPropagation();quickPickCat('${e.id}','${e.type||'out'}')" style="cursor:pointer">${c.label}${isIn?' · Income':''} ✎</div>
     </div>
     <div class="eamt${isIn?' income':''}">${isIn?'+':'-'}${fmt(e.amount)}</div>
   </div>`;
+}
+
+let _catPickId = null;
+function quickPickCat(id, type) {
+  _catPickId = id;
+  const list = type === 'in' ? CATS_IN : CATS_OUT;
+  const cur  = (load().find(x => x.id === id) || {}).category;
+  document.getElementById('cat-pick-grid').innerHTML = list.map(c =>
+    `<button onclick="applyCatPick('${c.id}')"
+      style="display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px;border-radius:12px;border:2px solid ${c.id===cur?'var(--green)':'var(--border)'};background:${c.id===cur?'#f0faf4':'var(--light)'};cursor:pointer;font-family:inherit">
+      <span style="font-size:22px">${c.emoji}</span>
+      <span style="font-size:10px;font-weight:600;color:var(--text)">${c.label}</span>
+    </button>`
+  ).join('');
+  const ov = document.getElementById('cat-pick-ov');
+  ov.style.display = 'flex';
+}
+function applyCatPick(catId) {
+  if (!_catPickId) return;
+  const data = load().map(x => x.id === _catPickId ? {...x, category: catId} : x);
+  store(data);
+  closeCatPick();
+  if (tab === 'daily')  renderDay();
+  if (tab === 'actual') renderActual();
+}
+function closeCatPick() {
+  document.getElementById('cat-pick-ov').style.display = 'none';
+  _catPickId = null;
 }
 
 function quickEditDesc(id, el) {
