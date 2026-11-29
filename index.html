@@ -1269,7 +1269,7 @@ function setType(t) {
   eType = t;
   document.getElementById('tb-out').className = 'type-btn' + (t==='out'?' active-expense':'');
   document.getElementById('tb-in' ).className = 'type-btn' + (t==='in' ?' active-income':'');
-  selCat = t === 'out' ? 'food' : 'gaji';
+  if (!editId) selCat = t === 'out' ? 'food' : 'gaji';
   document.getElementById('tax-fg').style.display = t === 'out' ? '' : 'none';
   if (t === 'in') { taxDed = false; selRelief = null; _updateTaxUI(); }
   buildCatGrid();
