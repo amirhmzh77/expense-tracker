@@ -1272,11 +1272,13 @@ function quickPickCat(id, type) {
   const list = type === 'in' ? getCatsIn() : getCatsOut();
   const cur  = (load().find(x => x.id === id) || {}).category;
   document.getElementById('cat-pick-grid').innerHTML = list.map(c =>
-    `<button onclick="applyCatPick('${c.id}')"
-      style="display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px;border-radius:12px;border:2px solid ${c.id===cur?'var(--green)':'var(--border)'};background:${c.id===cur?'#f0faf4':'var(--light)'};cursor:pointer;font-family:inherit">
-      <span style="font-size:22px">${c.emoji}</span>
-      <span style="font-size:10px;font-weight:600;color:var(--text)">${c.label}</span>
-    </button>`
+    `<div style="position:relative">
+      <button onclick="applyCatPick('${c.id}')"
+        style="display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px;border-radius:12px;border:2px solid ${c.id===cur?'var(--green)':'var(--border)'};background:${c.id===cur?'#f0faf4':'var(--light)'};cursor:pointer;font-family:inherit;width:100%">
+        <span style="font-size:22px">${c.emoji}</span>
+        <span style="font-size:10px;font-weight:600;color:var(--text)">${c.label}</span>
+      </button>${c.custom?`<button onclick="event.stopPropagation();delCatInline('${type}','${c.id}')" style="position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;border:none;background:#c0392b;color:#fff;font-size:11px;line-height:18px;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center">×</button>`:''}
+    </div>`
   ).join('') + `<button onclick="openAddCatInline()" style="display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px;border-radius:12px;border:2px dashed var(--border);background:var(--light);cursor:pointer;font-family:inherit;color:var(--muted)"><span style="font-size:22px">＋</span><span style="font-size:10px;font-weight:600">New</span></button>`;
   const ov = document.getElementById('cat-pick-ov');
   ov.style.display = 'flex';
@@ -1295,6 +1297,17 @@ function closeCatPick() {
 }
 
 // ─── Add custom category (from inline picker "＋ New") ────────────
+function delCatInline(type, id) {
+  if (!confirm('Delete this category?')) return;
+  deleteCustomCat(type, id);
+  quickPickCat(_catPickId, type);
+}
+function delCatSheet(type, id) {
+  if (!confirm('Delete this category?')) return;
+  deleteCustomCat(type, id);
+  if (selCat === id) selCat = type === 'in' ? 'gaji' : 'food';
+  buildCatGrid();
+}
 function openAddCatInline() {
   const type = _catPickType;
   const emoji = prompt('Emoji for new category (e.g. 🎮):');
@@ -1417,9 +1430,11 @@ function closeLightbox() { document.getElementById('rcpt-lb').classList.remove('
 function buildCatGrid() {
   const list = eType === 'in' ? getCatsIn() : getCatsOut();
   document.getElementById('cat-grid').innerHTML = list.map(c =>
-    `<button class="cat-btn ${c.id===selCat?(eType==='in'?'sel-inc':'sel'):''}" onclick="pickCat('${c.id}')">
-      <span class="e">${c.emoji}</span>${c.label}
-    </button>`).join('') +
+    `<div style="position:relative">
+      <button class="cat-btn ${c.id===selCat?(eType==='in'?'sel-inc':'sel'):''}" onclick="pickCat('${c.id}')" style="width:100%">
+        <span class="e">${c.emoji}</span>${c.label}
+      </button>${c.custom?`<button onclick="event.stopPropagation();delCatSheet('${eType}','${c.id}')" style="position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;border:none;background:#c0392b;color:#fff;font-size:11px;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center">×</button>`:''}
+    </div>`).join('') +
     `<button class="cat-btn" onclick="openAddCatSheet()" style="color:var(--muted);border-style:dashed">
       <span class="e">＋</span>New
     </button>`;
