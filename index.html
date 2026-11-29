@@ -872,7 +872,7 @@ function renderUpcoming() {
     if (!e.plan || e.type !== 'out') return false;
     if (e.category !== 'loan' && e.category !== 'bill') return false;
     if (!keys.includes(e.date)) return false;
-    const key = e.id || (e.date + e.category + e.amount);
+    const key = e.date + '|' + e.category + '|' + e.amount + '|' + (e.note || e.description || '');
     if (seen.has(key)) return false;
     seen.add(key); return true;
   }).sort((a, b) => a.date.localeCompare(b.date));
