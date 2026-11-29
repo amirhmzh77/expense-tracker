@@ -507,9 +507,7 @@
   </div>
   <div class="s-sec">
     <div class="s-head">Categories</div>
-    <div id="custom-cats-list"></div>
-    <div class="s-row" onclick="addCatFromSettings('out')" style="color:var(--green);cursor:pointer"><span class="s-lbl">＋ Add Expense Category</span><span class="chev">›</span></div>
-    <div class="s-row" onclick="addCatFromSettings('in')"  style="color:var(--green);cursor:pointer"><span class="s-lbl">＋ Add Income Category</span><span class="chev">›</span></div>
+    <div class="s-row" onclick="openManageCats()" style="cursor:pointer"><span class="s-lbl">Manage Categories</span><span class="chev">›</span></div>
   </div>
   <div class="s-sec">
     <div class="s-head">App</div>
@@ -587,6 +585,25 @@
   <button class="nav-btn"        id="nav-budget"   onclick="goTab('budget')">  <span class="icon">📋</span>Budget</button>
   <button class="nav-btn"        id="nav-actual"   onclick="goTab('actual')">  <span class="icon">📊</span>Actual</button>
   <button class="nav-btn"        id="nav-settings" onclick="goTab('settings')"><span class="icon">⚙️</span>Settings</button>
+</div>
+
+<!-- ═══ MANAGE CATEGORIES SHEET ═══ -->
+<div class="overlay" id="mcat-ov">
+  <div class="sheet" style="max-height:85vh">
+    <div class="handle"></div>
+    <div class="sheet-hdr">
+      <span class="sheet-title">Manage Categories</span>
+      <button class="sheet-close" onclick="closeManageCats()">✕</button>
+    </div>
+    <div style="padding:0 16px 16px;overflow-y:auto;max-height:calc(85vh - 60px)">
+      <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:12px 0 8px">Expense (Out)</div>
+      <div id="mcat-out"></div>
+      <button onclick="addCatFromSettings('out')" style="width:100%;margin-top:6px;padding:10px;border-radius:12px;border:2px dashed var(--border);background:transparent;color:var(--green);font-size:14px;font-weight:600;cursor:pointer;font-family:inherit">＋ Add Expense Category</button>
+      <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:16px 0 8px">Income (In)</div>
+      <div id="mcat-in"></div>
+      <button onclick="addCatFromSettings('in')" style="width:100%;margin-top:6px;padding:10px;border-radius:12px;border:2px dashed var(--border);background:transparent;color:var(--green);font-size:14px;font-weight:600;cursor:pointer;font-family:inherit">＋ Add Income Category</button>
+    </div>
+  </div>
 </div>
 
 <!-- ═══ EXPENSE / INCOME SHEET ═══ -->
@@ -720,8 +737,10 @@ const CATS_IN_DEF = [
 const CAT_COLORS = ['#e67e22','#2980b9','#8e44ad','#16a085','#d35400','#e74c3c','#2c3e50','#7f8c8d','#27ae60','#c9a84c','#0e7490','#1a6e3c'];
 function _loadCCats(type) { try { return JSON.parse(localStorage.getItem('ahh_ccats_'+type)||'[]'); } catch(e) { return []; } }
 function _saveCCats(type,arr) { try { localStorage.setItem('ahh_ccats_'+type, JSON.stringify(arr)); } catch(e) {} }
-function getCatsOut() { return [...CATS_OUT_DEF, ..._loadCCats('out')]; }
-function getCatsIn()  { return [...CATS_IN_DEF,  ..._loadCCats('in')]; }
+function _loadHidden() { try { return JSON.parse(localStorage.getItem('ahh_hcats')||'[]'); } catch(e) { return []; } }
+function _saveHidden(arr) { try { localStorage.setItem('ahh_hcats', JSON.stringify(arr)); } catch(e) {} }
+function getCatsOut() { const h=new Set(_loadHidden()); return [...CATS_OUT_DEF.filter(c=>!h.has(c.id)), ..._loadCCats('out')]; }
+function getCatsIn()  { const h=new Set(_loadHidden()); return [...CATS_IN_DEF.filter(c=>!h.has(c.id)),  ..._loadCCats('in')]; }
 function addCustomCat(type, emoji, label) {
   const id = 'c_' + Date.now();
   const color = CAT_COLORS[_loadCCats(type).length % CAT_COLORS.length];
@@ -733,6 +752,10 @@ function addCustomCat(type, emoji, label) {
 function deleteCustomCat(type, id) {
   _saveCCats(type, _loadCCats(type).filter(c => c.id !== id));
 }
+function hideBuiltinCat(id) {
+  const h = _loadHidden(); if (!h.includes(id)) { h.push(id); _saveHidden(h); }
+}
+function unhideBuiltinCat(id) { _saveHidden(_loadHidden().filter(x=>x!==id)); }
 
 // ─── Storage ─────────────────────────────────────────────────────
 const load   = () => JSON.parse(localStorage.getItem('ahh_xp') || '[]');
@@ -783,18 +806,46 @@ function goTab(t) {
 }
 
 // ─── Scan Transaction (Claude Vision) ────────────────────────────
+function openManageCats() {
+  renderManageCats();
+  document.getElementById('mcat-ov').classList.add('open');
+}
+function closeManageCats() { document.getElementById('mcat-ov').classList.remove('open'); }
+function renderManageCats() {
+  const hidden = new Set(_loadHidden());
+  ['out','in'].forEach(type => {
+    const defList = type === 'out' ? CATS_OUT_DEF : CATS_IN_DEF;
+    const custList = _loadCCats(type);
+    const el = document.getElementById('mcat-'+type);
+    el.innerHTML = [...defList, ...custList].map(c => {
+      const isHidden = hidden.has(c.id);
+      return `<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)">
+        <span style="font-size:22px;opacity:${isHidden?0.3:1}">${c.emoji}</span>
+        <span style="flex:1;font-size:14px;font-weight:600;color:${isHidden?'var(--muted)':'var(--text)'}">${c.label}${isHidden?' <span style="font-size:10px">(hidden)</span>':''}</span>
+        ${c.custom
+          ? `<button onclick="manageCatDel('${type}','${c.id}')" style="border:none;background:none;color:#c0392b;font-size:22px;cursor:pointer;padding:0 4px;line-height:1">🗑</button>`
+          : isHidden
+            ? `<button onclick="manageCatShow('${c.id}')" style="border:none;background:none;color:var(--green);font-size:13px;font-weight:600;cursor:pointer;padding:0 6px">Show</button>`
+            : `<button onclick="manageCatHide('${c.id}')" style="border:none;background:none;color:#c0392b;font-size:22px;cursor:pointer;padding:0 4px;line-height:1">🗑</button>`
+        }
+      </div>`;
+    }).join('');
+  });
+}
+function manageCatHide(id) { hideBuiltinCat(id); renderManageCats(); }
+function manageCatShow(id) { unhideBuiltinCat(id); renderManageCats(); }
+function manageCatDel(type, id) {
+  if (!confirm('Delete this category?')) return;
+  deleteCustomCat(type, id);
+  renderManageCats();
+}
 function addCatFromSettings(type) {
   const emoji = prompt('Emoji (e.g. 🎮):');
   if (!emoji || !emoji.trim()) return;
   const label = prompt('Category name:');
   if (!label || !label.trim()) return;
   addCustomCat(type, emoji.trim(), label.trim());
-  renderSettings();
-}
-function delCatFromSettings(type, id) {
-  if (!confirm('Delete this category?')) return;
-  deleteCustomCat(type, id);
-  renderSettings();
+  renderManageCats();
 }
 function saveClaudeKey() {
   const k = document.getElementById('claude-key-input').value.trim();
@@ -1194,20 +1245,6 @@ function renderSettings() {
   document.getElementById('bdg-disp').textContent = b ? fmt(b) : 'Not set';
   const keyInp = document.getElementById('claude-key-input');
   if (keyInp) keyInp.placeholder = _getClaudeKey() ? '••••••••••• (saved)' : 'sk-ant-…';
-  // Custom categories list
-  const ccEl = document.getElementById('custom-cats-list');
-  if (ccEl) {
-    const all = [
-      ..._loadCCats('out').map(c => ({...c, _type:'out'})),
-      ..._loadCCats('in').map(c =>  ({...c, _type:'in'}))
-    ];
-    ccEl.innerHTML = all.length === 0 ? '' : all.map(c =>
-      `<div class="s-row" style="justify-content:space-between">
-        <span>${c.emoji} ${c.label} <span style="font-size:10px;color:var(--muted)">${c._type==='in'?'Income':'Expense'}</span></span>
-        <button onclick="delCatFromSettings('${c._type}','${c.id}')" style="border:none;background:none;color:#c0392b;font-size:18px;cursor:pointer;padding:0 4px">🗑</button>
-      </div>`
-    ).join('');
-  }
   const yr = new Date().getFullYear();
   const taxEntries = load().filter(e => !e.plan && e.taxDeductible && e.date.startsWith(yr+''));
   const taxTotal = taxEntries.reduce((s,e) => s+e.amount, 0);
