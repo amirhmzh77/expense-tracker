@@ -712,29 +712,29 @@ const TAX_RELIEFS = [
 
 // ─── Categories ──────────────────────────────────────────────────
 const CATS_OUT_DEF = [
-  { id:'food',       label:'Food',      emoji:'🍔', color:'#e67e22' },
-  { id:'loan',       label:'Loan',      emoji:'🏦', color:'#2980b9' },
-  { id:'bill',       label:'Bill',      emoji:'📄', color:'#8e44ad' },
-  { id:'nafkah',     label:'Nafkah',    emoji:'👨‍👩‍👧', color:'#16a085' },
-  { id:'education',  label:'Education', emoji:'📚', color:'#d35400' },
-  { id:'shopping',   label:'Shopping',  emoji:'🛍️', color:'#e74c3c' },
-  { id:'travel',     label:'Travel',    emoji:'✈️', color:'#2c3e50' },
-  { id:'maintenance',label:'Maint.',    emoji:'🔧', color:'#7f8c8d' },
-  { id:'sinking',    label:'Sinking',   emoji:'💰', color:'#27ae60' },
-  { id:'donation',   label:'Donation',  emoji:'🤲', color:'#1a6e3c' },
-  { id:'zakat',      label:'Zakat',     emoji:'☪️',  color:'#0e7490' },
-  { id:'saving',     label:'Saving',    emoji:'🏧', color:'#2ecc71' },
-  { id:'other',      label:'Other',     emoji:'📦', color:'#95a5a6' },
+  { id:'food',       label:'Food',      emoji:'🍔', color:'#FFB347' },
+  { id:'loan',       label:'Loan',      emoji:'🏦', color:'#89CFF0' },
+  { id:'bill',       label:'Bill',      emoji:'📄', color:'#C9B1FF' },
+  { id:'nafkah',     label:'Nafkah',    emoji:'👨‍👩‍👧', color:'#77DD77' },
+  { id:'education',  label:'Education', emoji:'📚', color:'#FFDAC1' },
+  { id:'shopping',   label:'Shopping',  emoji:'🛍️', color:'#FF9AA2' },
+  { id:'travel',     label:'Travel',    emoji:'✈️', color:'#AEC6CF' },
+  { id:'maintenance',label:'Maint.',    emoji:'🔧', color:'#D4B896' },
+  { id:'sinking',    label:'Sinking',   emoji:'💰', color:'#B5EAD7' },
+  { id:'donation',   label:'Donation',  emoji:'🤲', color:'#85C1AE' },
+  { id:'zakat',      label:'Zakat',     emoji:'☪️',  color:'#89D4CF' },
+  { id:'saving',     label:'Saving',    emoji:'🏧', color:'#A8D8A8' },
+  { id:'other',      label:'Other',     emoji:'📦', color:'#C7C7C7' },
 ];
 const CATS_IN_DEF = [
-  { id:'gaji',       label:'Gaji',      emoji:'💼', color:'#1a6e3c' },
-  { id:'dividen',    label:'Dividen',   emoji:'📈', color:'#2980b9' },
-  { id:'sawit',      label:'Sawit',     emoji:'🌴', color:'#27ae60' },
-  { id:'sewa',       label:'Sewa',      emoji:'🏠', color:'#c9a84c' },
-  { id:'side',       label:'Side',      emoji:'💡', color:'#e67e22' },
-  { id:'other_in',   label:'Other',     emoji:'💵', color:'#7f8c8d' },
+  { id:'gaji',       label:'Gaji',      emoji:'💼', color:'#77DD77' },
+  { id:'dividen',    label:'Dividen',   emoji:'📈', color:'#89CFF0' },
+  { id:'sawit',      label:'Sawit',     emoji:'🌴', color:'#B5EAD7' },
+  { id:'sewa',       label:'Sewa',      emoji:'🏠', color:'#FFDAC1' },
+  { id:'side',       label:'Side',      emoji:'💡', color:'#FFE599' },
+  { id:'other_in',   label:'Other',     emoji:'💵', color:'#C7C7C7' },
 ];
-const CAT_COLORS = ['#e67e22','#2980b9','#8e44ad','#16a085','#d35400','#e74c3c','#2c3e50','#7f8c8d','#27ae60','#c9a84c','#0e7490','#1a6e3c'];
+const CAT_COLORS = ['#FFB347','#89CFF0','#C9B1FF','#77DD77','#FF9AA2','#FFDAC1','#AEC6CF','#D4B896','#B5EAD7','#FFE599','#89D4CF','#A8D8A8'];
 function _loadCCats(type) { try { return JSON.parse(localStorage.getItem('ahh_ccats_'+type)||'[]'); } catch(e) { return []; } }
 function _saveCCats(type,arr) { try { localStorage.setItem('ahh_ccats_'+type, JSON.stringify(arr)); } catch(e) {} }
 function _loadHidden() { try { return JSON.parse(localStorage.getItem('ahh_hcats')||'[]'); } catch(e) { return []; } }
@@ -1293,7 +1293,7 @@ function eRow(e) {
   const taxBadge = e.taxDeductible ? `<span class="tax-badge">${tr ? tr.emoji+' '+tr.label : 'TAX'}</span>` : '';
   const rcptDot   = e.receipt ? `<span class="rcpt-dot" title="Receipt attached"></span>` : '';
   return `<div class="expense-item" onclick="openEdit('${e.id}')">
-    <div class="eicon" style="background:${c.color}22">${c.emoji}</div>
+    <div class="eicon" style="background:${c.color}">${c.emoji}</div>
     <div class="einfo">
       <div class="edesc" onclick="event.stopPropagation();quickEditDesc('${e.id}',this)">${e.description || c.label}${taxBadge}${rcptDot}</div>
       <div class="ecat" onclick="event.stopPropagation();quickPickCat('${e.id}','${e.type||'out'}')" style="cursor:pointer">${c.label}${isIn?' · Income':''} ✎</div>
