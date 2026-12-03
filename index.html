@@ -946,6 +946,18 @@ async function handleScan(input) {
 }
 
 // ─── Upcoming Payments (Loan & Bill plan entries, next 10 days) ───
+function _loadPaid() { try { return JSON.parse(localStorage.getItem('ahh_up_paid')||'{}'); } catch(e) { return {}; } }
+function _savePaid(obj) { try { localStorage.setItem('ahh_up_paid', JSON.stringify(obj)); } catch(e) {} }
+function markUpcomingPaid(key) {
+  const paid = _loadPaid();
+  paid[key] = Date.now();
+  // Prune entries older than 60 days
+  const cutoff = Date.now() - 60*24*60*60*1000;
+  Object.keys(paid).forEach(k => { if (paid[k] < cutoff) delete paid[k]; });
+  _savePaid(paid);
+  renderUpcoming();
+}
+
 function renderUpcoming() {
   const today = new Date(); today.setHours(0,0,0,0);
   const keys = [];
@@ -953,13 +965,14 @@ function renderUpcoming() {
     const d = new Date(today); d.setDate(d.getDate() + i);
     keys.push(dKey(d));
   }
+  const paid = _loadPaid();
   const seen = new Set();
   const payments = load().filter(e => {
     if (!e.plan || e.type !== 'out') return false;
     if (e.category !== 'loan' && e.category !== 'bill') return false;
     if (!keys.includes(e.date)) return false;
     const key = e.date + '|' + e.category + '|' + e.amount + '|' + (e.note || e.description || '');
-    if (seen.has(key)) return false;
+    if (seen.has(key) || paid[key]) return false;
     seen.add(key); return true;
   }).sort((a, b) => a.date.localeCompare(b.date));
 
@@ -976,11 +989,14 @@ function renderUpcoming() {
     const dateD   = new Date(e.date + 'T00:00:00');
     const dateLbl = isToday ? 'Today' : isPast ? '⚠️ Overdue' : dateD.toLocaleDateString('en-MY', { weekday: 'short', day: 'numeric', month: 'short' });
     const dateColor = isPast ? '#c0392b' : isToday ? 'var(--green)' : 'var(--muted)';
+    const pKey = (e.date + '|' + e.category + '|' + e.amount + '|' + (e.note || e.description || '')).replace(/'/g, "\\'");
     return `<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border)">
-      <div style="display:flex;align-items:center;gap:8px">
+      <div style="display:flex;align-items:center;gap:10px">
+        <input type="checkbox" onchange="markUpcomingPaid('${pKey}')"
+          style="width:20px;height:20px;accent-color:var(--green);cursor:pointer;flex-shrink:0">
         <span style="font-size:18px">${cat.emoji}</span>
         <div>
-          <div style="font-size:13px;font-weight:600;color:var(--text)">${e.note || cat.label}</div>
+          <div style="font-size:13px;font-weight:600;color:var(--text)">${e.note || e.description || cat.label}</div>
           <div style="font-size:11px;color:${dateColor};font-weight:500">${dateLbl}</div>
         </div>
       </div>
