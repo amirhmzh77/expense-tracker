@@ -555,6 +555,10 @@
       <label class="fl" id="cell-date-lbl">Amount (RM)</label>
       <input class="fi" type="number" id="i-cell" inputmode="decimal" step="0.01" min="0" placeholder="0.00">
     </div>
+    <div class="fg">
+      <label class="fl">Description</label>
+      <input class="fi" type="text" id="i-cell-desc" placeholder="e.g. Maybank loan, TNB bill…">
+    </div>
     <button class="btn btn-primary" onclick="saveCellBudget()">Save</button>
     <button class="btn btn-danger" id="cell-del" onclick="deleteCellBudget()" style="display:none">Remove</button>
   </div>
@@ -1140,7 +1144,9 @@ function editBudgetCell(type, catId, day) {
   const dateLabel = new Date(yr,mo,day).toLocaleDateString('en-MY',{weekday:'short',day:'numeric',month:'short'});
   document.getElementById('cell-title').textContent = `${catObj?.emoji||''} ${catObj?.label||catId}`;
   document.getElementById('cell-date-lbl').textContent = dateLabel;
+  const existingDesc = existing.length ? (existing[0].note || existing[0].description || '') : '';
   document.getElementById('i-cell').value = cur || '';
+  document.getElementById('i-cell-desc').value = existingDesc;
   document.getElementById('cell-del').style.display = cur ? 'block' : 'none';
   document.getElementById('cell-ov').classList.add('open');
   setTimeout(()=>document.getElementById('i-cell').focus(),350);
@@ -1153,8 +1159,9 @@ function saveCellBudget() {
   const data = load().filter(e => !(e.plan===true && e.date===cellMeta.dateStr && e.type===cellMeta.type && e.category===cellMeta.catId));
   const catList = cellMeta.type==='in' ? getCatsIn() : getCatsOut();
   const catObj = catList.find(c=>c.id===cellMeta.catId);
+  const desc = document.getElementById('i-cell-desc').value.trim() || catObj?.label || cellMeta.catId;
   data.push({ id:uid(), type:cellMeta.type, category:cellMeta.catId, amount:amt,
-    description:catObj?.label||cellMeta.catId, date:cellMeta.dateStr,
+    description:desc, note:desc, date:cellMeta.dateStr,
     at:new Date().toISOString(), plan:true });
   store(data); closeCell(); renderBudget();
 }
