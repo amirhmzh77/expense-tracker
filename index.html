@@ -986,6 +986,8 @@ function renderUpcoming() {
   const CAT = { loan: { emoji: '🏦', label: 'Loan', color: '#2980b9' }, bill: { emoji: '📄', label: 'Bill', color: '#8e44ad' } };
   const todayKey = dKey(new Date());
 
+  const total = payments.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+
   const rows = payments.map(e => {
     const cat = CAT[e.category] || { emoji: '💳', label: e.category, color: '#666' };
     const isToday = e.date === todayKey;
@@ -1012,6 +1014,10 @@ function renderUpcoming() {
   wrap.innerHTML = `<div style="background:var(--card);border-radius:14px;padding:13px 16px;box-shadow:0 1px 4px rgba(0,0,0,.07)">
     <div style="font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">⏰ Upcoming Payments (10 days)</div>
     ${rows}
+    <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px">
+      <span style="font-size:13px;font-weight:700;color:var(--text)">Total (${payments.length})</span>
+      <span style="font-size:15px;font-weight:700;color:var(--green)">${fmt(total)}</span>
+    </div>
   </div>`;
 }
 
