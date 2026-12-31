@@ -962,10 +962,28 @@ function markUpcomingPaid(key) {
   renderUpcoming();
 }
 
+function upcomingRange() {
+  try { const r = localStorage.getItem('ahh_up_range'); return ['10','20','month'].includes(r) ? r : '10'; } catch(e) { return '10'; }
+}
+function setUpcomingRange(r) {
+  try { localStorage.setItem('ahh_up_range', r); } catch(e) {}
+  renderUpcoming();
+}
+// Days after today to include. 'month' stops the day before the same date next month,
+// so a monthly payment is counted only once.
+function upcomingDays(range, today) {
+  if (range !== 'month') return Number(range);
+  const y = today.getFullYear(), m = today.getMonth();
+  const day = Math.min(today.getDate(), new Date(y, m + 2, 0).getDate());
+  return Math.round((new Date(y, m + 1, day) - today) / 86400000) - 1;
+}
+
 function renderUpcoming() {
   const today = new Date(); today.setHours(0,0,0,0);
   const keys = [];
-  for (let i = 0; i <= 10; i++) {
+  const range = upcomingRange();
+  const last = upcomingDays(range, today);
+  for (let i = 0; i <= last; i++) {
     const d = new Date(today); d.setDate(d.getDate() + i);
     keys.push(dKey(d));
   }
@@ -981,7 +999,6 @@ function renderUpcoming() {
   }).sort((a, b) => a.date.localeCompare(b.date));
 
   const wrap = document.getElementById('upcoming-payments');
-  if (!payments.length) { wrap.style.display = 'none'; return; }
 
   const CAT = { loan: { emoji: '🏦', label: 'Loan', color: '#2980b9' }, bill: { emoji: '📄', label: 'Bill', color: '#8e44ad' } };
   const todayKey = dKey(new Date());
@@ -1012,8 +1029,11 @@ function renderUpcoming() {
 
   wrap.style.display = '';
   wrap.innerHTML = `<div style="background:var(--card);border-radius:14px;padding:13px 16px;box-shadow:0 1px 4px rgba(0,0,0,.07)">
-    <div style="font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">⏰ Upcoming Payments (10 days)</div>
-    ${rows}
+    <div style="font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">⏰ Upcoming Payments (${range === 'month' ? '1 month' : range + ' days'})</div>
+    <div style="display:flex;gap:6px;margin:6px 0 2px">
+      ${[['10','10 days'],['20','20 days'],['month','1 month']].map(([v,l]) => `<button type="button" onclick="setUpcomingRange('${v}')" style="flex:1;padding:6px 0;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--green);background:${v===range?'var(--green)':'transparent'};color:${v===range?'#fff':'var(--green)'}">${l}</button>`).join('')}
+    </div>
+    ${rows || '<div style="padding:12px 0;font-size:13px;color:var(--muted);text-align:center">Nothing due in this period</div>'}
     <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px">
       <span style="font-size:13px;font-weight:700;color:var(--text)">Total (${payments.length})</span>
       <span style="font-size:15px;font-weight:700;color:var(--green)">${fmt(total)}</span>
