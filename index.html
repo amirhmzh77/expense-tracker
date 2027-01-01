@@ -962,6 +962,13 @@ function markUpcomingPaid(key) {
   renderUpcoming();
 }
 
+function undoUpcomingPaid(key) {
+  const paid = _loadPaid();
+  delete paid[key];
+  _savePaid(paid);
+  renderUpcoming();
+}
+
 function upcomingRange() {
   try { const r = localStorage.getItem('ahh_up_range'); return ['10','20','month'].includes(r) ? r : '10'; } catch(e) { return '10'; }
 }
@@ -989,13 +996,16 @@ function renderUpcoming() {
   }
   const paid = _loadPaid();
   const seen = new Set();
+  const paidItems = [];
   const payments = load().filter(e => {
     if (!e.plan || e.type !== 'out') return false;
     if (e.category !== 'loan' && e.category !== 'bill') return false;
     if (!keys.includes(e.date)) return false;
     const key = e.date + '|' + e.category + '|' + e.amount + '|' + (e.note || e.description || '');
-    if (seen.has(key) || paid[key]) return false;
-    seen.add(key); return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    if (paid[key]) { paidItems.push({ ...e, key }); return false; }
+    return true;
   }).sort((a, b) => a.date.localeCompare(b.date));
 
   const wrap = document.getElementById('upcoming-payments');
@@ -1027,6 +1037,17 @@ function renderUpcoming() {
     </div>`;
   }).join('');
 
+  // Ticked payments in this period, each with an Undo button
+  const paidRows = paidItems.sort((a, b) => a.date.localeCompare(b.date)).map(e => {
+    const dateLbl = new Date(e.date + 'T00:00:00').toLocaleDateString('en-MY', { day: 'numeric', month: 'short' });
+    const k = e.key.replace(/'/g, "\\'");
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;font-size:12px;color:var(--muted)">
+      <span style="flex:1;text-decoration:line-through">${e.note || e.description || CAT[e.category].label} · ${dateLbl}</span>
+      <span>${fmt(e.amount)}</span>
+      <button type="button" onclick="undoUpcomingPaid('${k}')" style="padding:4px 12px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--green);background:transparent;color:var(--green)">Undo</button>
+    </div>`;
+  }).join('');
+
   wrap.style.display = '';
   wrap.innerHTML = `<div style="background:var(--card);border-radius:14px;padding:13px 16px;box-shadow:0 1px 4px rgba(0,0,0,.07)">
     <div style="font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">⏰ Upcoming Payments (${range === 'month' ? '1 month' : range + ' days'})</div>
@@ -1038,6 +1059,7 @@ function renderUpcoming() {
       <span style="font-size:13px;font-weight:700;color:var(--text)">Total (${payments.length})</span>
       <span style="font-size:15px;font-weight:700;color:var(--green)">${fmt(total)}</span>
     </div>
+    ${paidRows ? `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)"><div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase">Paid (${paidItems.length})</div>${paidRows}</div>` : ''}
   </div>`;
 }
 
